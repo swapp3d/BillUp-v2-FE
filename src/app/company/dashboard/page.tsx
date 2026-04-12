@@ -1,315 +1,118 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { residenceApi } from '@/services/residenceApi';
-import { billApi } from '@/services/billApi';
-import { Residence } from '@/types/residence';
-import { BillType } from '@/types/bill';
-import { validateToken } from '@/utils/AuthUtils';
-import { LOGIN_PATH } from '@/utils/routes';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { residenceApi } from '@/services/residenceApi';
+import { Residence } from '@/types/residence';
+import { validateToken } from '@/utils/AuthUtils';
+import { LOGIN_PATH, COMPANY_CREATE_BILL } from '@/utils/routes';
+import { backgrounds, glassPaneCss, statusClasses, colors } from '@/styles/theme';
 
 export default function CompanyDashboardPage() {
-
     const router = useRouter();
-
     const [residences, setResidences] = useState<Residence[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');
-
-    const [search, setSearch] = useState('');
-
-    const [selectedResidence, setSelectedResidence] =
-        useState<Residence | null>(null);
-
-    const [showModal, setShowModal] = useState(false);
-
-    const [form, setForm] = useState({
-        name: '',
-        type: '',
-        amount: '',
-        dueDate: ''
-    });
+    const [loading, setLoading]       = useState(true);
+    const [error, setError]           = useState('');
+    const [search, setSearch]         = useState('');
 
     useEffect(() => {
-
         const token = localStorage.getItem('accessToken');
-
-        if (!token || !validateToken(token)) {
-
-            router.push(LOGIN_PATH);
-            return;
-
-        }
-
-        fetchResidences();
-
+        if (!token || !validateToken(token)) router.push(LOGIN_PATH);
     }, []);
 
-    const fetchResidences = async () => {
-
+    const fetchResidences = useCallback(async (street: string) => {
+        setLoading(true);
+        setError('');
         try {
-
-            const data =
-                await residenceApi.getDashboardResidences(search);
-
+            const data = await residenceApi.getDashboardResidences(street || undefined);
             setResidences(data);
-
         } catch {
-
             setError('Failed to load residences');
-
         } finally {
-
             setLoading(false);
-
         }
+    }, []);
 
-    };
-
-    const openInvoiceModal = (residence: Residence) => {
-
-        setSelectedResidence(residence);
-
-        setShowModal(true);
-
-    };
-
-    const sendInvoice = async () => {
-
-        if (!selectedResidence) return;
-
-        try {
-
-            await billApi.createBill(
-
-                selectedResidence.id,
-
-                {
-                    name: form.name,
-                    type: form.type as BillType,
-                    amount: Number(form.amount),
-                    dueDate: form.dueDate
-                }
-
-            );
-
-            alert('Invoice sent');
-
-            setShowModal(false);
-
-        } catch (error) {
-
-            console.error(error);
-
-            alert('Failed');
-
-        }
-
-    };
-
-    if (loading)
-        return (
-            <div className="min-h-screen flex justify-center items-center">
-                Loading...
-            </div>
-        );
+    // debounced re-fetch on search change
+    useEffect(() => {
+        const t = setTimeout(() => fetchResidences(search), 300);
+        return () => clearTimeout(t);
+    }, [search, fetchResidences]);
 
     return (
+        <div className="min-h-screen py-8 px-4 page-enter" style={{ background: backgrounds.greenMint }}>
+            <div className="max-w-5xl mx-auto flex flex-col gap-5">
 
-        <div className="min-h-screen bg-gradient-to-br from-yellow-300 to-purple-400 py-10">
-
-            <div className="max-w-6xl mx-auto">
-
-                <h1 className="text-3xl font-bold mb-6">
+                <h1 className="text-3xl font-bold" style={{ fontFamily: 'var(--font-heading)', color: colors.heading }}>
                     Company Dashboard
                 </h1>
 
+                <div className="relative">
+                    <input
+                        className="form-input"
+                        placeholder="Search by street address..."
+                        value={search}
+                        onChange={e => setSearch(e.target.value)}
+                    />
+                    {loading && (
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm" style={{ color: colors.muted }}>
+                            Loading...
+                        </span>
+                    )}
+                </div>
 
-                <input
+                {error && <p className="text-red-500 text-sm">{error}</p>}
 
-                    placeholder="Search address..."
-
-                    className="mb-6 p-3 rounded w-full"
-
-                    value={search}
-
-                    onChange={(e) =>
-                        setSearch(e.target.value)
-                    }
-
-                />
-
-
-                <table className="w-full bg-white shadow rounded">
-
-                    <thead>
-
-                    <tr>
-
-                        <th className="p-3">Address</th>
-
-                        <th className="p-3">City</th>
-
-                        <th className="p-3">Action</th>
-
-                    </tr>
-
-                    </thead>
-
-                    <tbody>
-
-                    {residences.map(res => (
-
-                        <tr key={res.id}>
-
-                            <td className="p-3">
-                                {res.fullAddress}
-                            </td>
-
-                            <td>
-                                {res.city}
-                            </td>
-
-                            <td>
-
-                                <button
-
-                                    onClick={() =>
-                                        openInvoiceModal(res)
-                                    }
-
-                                    className="bg-green-500 text-white px-4 py-2 rounded"
-                                >
-
-                                    Invoice
-
-                                </button>
-
-                            </td>
-
-                        </tr>
-
-                    ))}
-
-                    </tbody>
-
-                </table>
-
-
-                {showModal && (
-
-                    <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
-
-                        <div className="bg-white p-6 rounded w-96">
-
-                            <h2 className="text-xl mb-4">
-
-                                Send Invoice
-
-                            </h2>
-
-
-                            <input
-
-                                placeholder="Name"
-
-                                className="w-full p-2 border mb-3"
-
-                                onChange={e =>
-                                    setForm({
-                                        ...form,
-                                        name: e.target.value
-                                    })
-                                }
-
-                            />
-
-
-                            <select
-
-                                className="w-full p-2 border mb-3"
-
-                                onChange={e =>
-                                    setForm({
-                                        ...form,
-                                        type: e.target.value
-                                    })
-                                }
-
-                            >
-
-                                <option value="">Type</option>
-
-                                {Object.values(BillType).map(t => (
-
-                                    <option key={t}>
-
-                                        {t}
-
-                                    </option>
-
+                <div style={glassPaneCss} className="overflow-hidden">
+                    {!loading && residences.length === 0 ? (
+                        <p className="p-8 text-center" style={{ color: colors.muted }}>No residences found.</p>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="min-w-full divide-y divide-gray-200">
+                                <thead className="bg-white/60">
+                                <tr>
+                                    {['Address', 'City', 'Type', 'Status', 'Action'].map(h => (
+                                        <th key={h} className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                                            {h}
+                                        </th>
+                                    ))}
+                                </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100">
+                                {residences.map((res, i) => (
+                                    <tr
+                                        key={res.id}
+                                        className="hover:bg-white/70 transition-colors row-enter"
+                                        style={{ animationDelay: `${i * 40}ms` }}
+                                    >
+                                        <td className="px-6 py-4">
+                                            <p className="text-sm font-medium" style={{ color: colors.heading }}>{res.fullAddress}</p>
+                                        </td>
+                                        <td className="px-6 py-4 text-sm" style={{ color: colors.body }}>{res.city}</td>
+                                        <td className="px-6 py-4 text-sm" style={{ color: colors.body }}>{res.residenceType}</td>
+                                        <td className="px-6 py-4">
+                                                <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${res.active ? statusClasses['Active'] : statusClasses['Inactive']}`}>
+                                                    {res.active ? 'Active' : 'Inactive'}
+                                                </span>
+                                        </td>
+                                        <td className="px-6 py-4">
+                                            <button
+                                                onClick={() =>
+                                                    router.push(`${COMPANY_CREATE_BILL}?residenceId=${res.id}&address=${encodeURIComponent(res.fullAddress)}`)
+                                                }
+                                                className="btn-primary text-sm px-4 py-2"
+                                            >
+                                                Send Invoice
+                                            </button>
+                                        </td>
+                                    </tr>
                                 ))}
-
-                            </select>
-
-
-                            <input
-
-                                type="number"
-
-                                placeholder="Amount"
-
-                                className="w-full p-2 border mb-3"
-
-                                onChange={e =>
-                                    setForm({
-                                        ...form,
-                                        amount: e.target.value
-                                    })
-                                }
-
-                            />
-
-
-                            <input
-
-                                type="date"
-
-                                className="w-full p-2 border mb-3"
-
-                                onChange={e =>
-                                    setForm({
-                                        ...form,
-                                        dueDate: e.target.value
-                                    })
-                                }
-
-                            />
-
-
-                            <button
-
-                                onClick={sendInvoice}
-
-                                className="bg-green-500 text-white px-4 py-2 rounded w-full"
-                            >
-
-                                Send
-
-                            </button>
-
-
+                                </tbody>
+                            </table>
                         </div>
-
-                    </div>
-
-                )}
-
+                    )}
+                </div>
             </div>
-
         </div>
-
     );
-
 }

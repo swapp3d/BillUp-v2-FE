@@ -1,32 +1,44 @@
 import Link from "next/link";
-import Image from "next/image";
+import { backgrounds, colors } from "@/styles/theme";
 
 export default function Home() {
   return (
-      <div className="min-h-screen overflow-hidden bg-gradient-to-r from-green-200 to-cyan-200 flex flex-col">
-        <div className="flex-grow flex items-center justify-center px-4">
-          <div className="text-center w-full max-w-4xl mx-auto">
-            <h1 className="text-gray-800 text-7xl font-bold mb-6">
-              Welcome to BillUp
-            </h1>
-            <p className="text-gray-700 text-4xl mb-10 leading-relaxed">
-              Pay all your bills in one place!<br />
-            </p>
+      <div
+          className="min-h-screen flex flex-col items-center justify-center px-4 text-center page-enter"
+          style={{ background: backgrounds.greenCyan }}
+      >
+        <h1
+            className="font-extrabold mb-4"
+            style={{
+              fontSize: "5.5rem",
+              fontFamily: "var(--font-heading)",
+              color: colors.heading,
+              lineHeight: 1.1,
+            }}
+        >
+          Welcome to BillUp
+        </h1>
+        <p
+            className="text-2xl mb-10 leading-relaxed max-w-xl"
+            style={{ color: colors.body }}
+        >
+          Pay all your utility bills in one place.
+        </p>
 
-            <Link
-                href="/login"
-                className="block mx-auto w-60 bg-white text-gray-800 font-semibold py-4 px-8 rounded-lg shadow-lg hover:shadow-xl transition mb-6 text-xl"
-            >
-              Log in
-            </Link>
+        <Link
+            href="/login"
+            className="btn-primary text-lg px-10 py-3 mb-5 slide-up"
+            style={{ animationDelay: "80ms" }}
+        >
+          Log In
+        </Link>
 
-            <p className="text-gray-700 text-lg">
-              <Link href="/registration" className="underline hover:text-gray-900">
-                Don’t have an account?
-              </Link>
-            </p>
-          </div>
-        </div>
+        <p className="text-sm" style={{ color: colors.muted }}>
+          Don&apos;t have an account?{" "}
+          <Link href="/registration" className="underline hover:text-[#10b981] transition-colors">
+            Register here
+          </Link>
+        </p>
       </div>
   );
 }

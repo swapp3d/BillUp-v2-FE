@@ -1,49 +1,67 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
+import { yupResolver } from '@hookform/resolvers/yup';
+import * as Yup from 'yup';
 import { billApi } from '@/services/billApi';
-import { CreateBillRequest, BillType } from '@/types/bill';
+import { BillType, BillRequestDTO } from '@/types/bill';
+import { backgrounds, glassPaneCss, colors } from '@/styles/theme';
+import { COMPANY_DASHBOARD_PAGE } from '@/utils/routes';
+
+const schema = Yup.object({
+  name:    Yup.string().required('Bill name is required'),
+  type:    Yup.string().required('Bill type is required'),
+  dueDate: Yup.string().required('Due date is required'),
+  amount:  Yup.number()
+      .typeError('Amount must be a number')
+      .positive('Amount must be greater than 0')
+      .required('Amount is required'),
+});
 
 interface CreateBillForm {
   name: string;
-  amount: number;
+  type: string;
   dueDate: string;
-  type: BillType;
-  residenceId: number;
-  companyId: number;
+  amount: number;
 }
 
 export default function CreateBillPage() {
-  const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState('');
-  const [error, setError] = useState('');
+  const router       = useRouter();
+  const searchParams = useSearchParams();
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors }
-  } = useForm<CreateBillForm>();
+  // residenceId and display address are passed from the dashboard via URL params
+  const residenceId  = Number(searchParams.get('residenceId'));
+  const address      = searchParams.get('address') ?? '';
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError]     = useState('');
+  const [success, setSuccess] = useState('');
+
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<CreateBillForm>({
+    resolver: yupResolver(schema),
+  });
 
   const onSubmit = async (data: CreateBillForm) => {
+    if (!residenceId) {
+      setError('Missing residence ID. Please go back and select a residence.');
+      return;
+    }
     setLoading(true);
     setError('');
     setSuccess('');
-
     try {
-      const billData: CreateBillRequest = {
-        name: data.name,
-        amount: Number(data.amount),
+      const dto: BillRequestDTO = {
+        name:    data.name,
+        type:    data.type as BillType,
+        amount:  data.amount,
         dueDate: data.dueDate,
-        type: data.type,
-        residenceId: Number(data.residenceId),
-        companyId: Number(data.companyId)
       };
-
-      await billApi.createBill(billData);
+      await billApi.createBill(residenceId, dto);
       setSuccess('Bill created successfully!');
       reset();
+      setTimeout(() => router.push(COMPANY_DASHBOARD_PAGE), 1200);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to create bill');
     } finally {
@@ -52,141 +70,61 @@ export default function CreateBillPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
-      <div className="max-w-2xl mx-auto">
-        <div className="bg-white rounded-lg shadow-md p-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-8 text-center">
-            Create New Bill
-          </h1>
+      <div className="min-h-screen py-10 px-4 flex justify-center items-start page-enter" style={{ background: backgrounds.greenMint }}>
+        <form onSubmit={handleSubmit(onSubmit)} style={glassPaneCss} className="w-full max-w-md p-8 flex flex-col gap-4">
 
-          {error && (
-            <div className="mb-6 p-4 bg-red-100 border border-red-400 text-red-700 rounded">
-              {error}
-            </div>
-          )}
+          <div>
+            <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-heading)', color: colors.heading }}>
+              Create Bill
+            </h2>
+            {address && (
+                <p className="text-sm mt-0.5" style={{ color: colors.muted }}>
+                  For: {address}
+                </p>
+            )}
+          </div>
 
-          {success && (
-            <div className="mb-6 p-4 bg-green-100 border border-green-400 text-green-700 rounded">
-              {success}
-            </div>
-          )}
+          {error   && <div className="text-red-600 text-sm p-3 bg-red-50 border border-red-100 rounded-lg">{error}</div>}
+          {success && <div className="text-green-700 text-sm p-3 bg-green-50 border border-green-100 rounded-lg">{success}</div>}
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Bill Name
-              </label>
-              <input
-                type="text"
-                {...register('name', { required: 'Bill name is required' })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="e.g., Electricity Bill"
-              />
-              {errors.name && (
-                <p className="mt-1 text-sm text-red-600">{errors.name.message}</p>
-              )}
-            </div>
+          <div>
+            <label className="form-label">Bill Name</label>
+            <input {...register('name')} placeholder="e.g. Electricity April" className="form-input" />
+            {errors.name && <p className="form-error">{errors.name.message}</p>}
+          </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Amount
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                {...register('amount', {
-                  required: 'Amount is required',
-                  min: { value: 0.01, message: 'Amount must be greater than 0' }
-                })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="150.50"
-              />
-              {errors.amount && (
-                <p className="mt-1 text-sm text-red-600">{errors.amount.message}</p>
-              )}
-            </div>
+          <div>
+            <label className="form-label">Bill Type</label>
+            <select {...register('type')} className="form-input">
+              <option value="">Select type</option>
+              {Object.values(BillType).map(t => (
+                  <option key={t} value={t}>{t.replace('_', ' ')}</option>
+              ))}
+            </select>
+            {errors.type && <p className="form-error">{errors.type.message}</p>}
+          </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Due Date
-              </label>
-              <input
-                type="date"
-                {...register('dueDate', { required: 'Due date is required' })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-              {errors.dueDate && (
-                <p className="mt-1 text-sm text-red-600">{errors.dueDate.message}</p>
-              )}
-            </div>
+          <div>
+            <label className="form-label">Due Date</label>
+            <input type="date" {...register('dueDate')} className="form-input cursor-pointer" />
+            {errors.dueDate && <p className="form-error">{errors.dueDate.message}</p>}
+          </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Bill Type
-              </label>
-              <select
-                {...register('type', { required: 'Bill type is required' })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Select bill type</option>
-                <option value={BillType.ELECTRICITY}>Electricity</option>
-                <option value={BillType.COLD_WATER}>Cold Water</option>
-                <option value={BillType.HOT_WATER}>Hot Water</option>
-                <option value={BillType.GAS}>Gas</option>
-                <option value={BillType.INTERNET}>Internet</option>
-                <option value={BillType.HOUSE_SERVICE}>House Service</option>
-              </select>
-              {errors.type && (
-                <p className="mt-1 text-sm text-red-600">{errors.type.message}</p>
-              )}
-            </div>
+          <div>
+            <label className="form-label">Amount</label>
+            <input type="number" step="0.01" {...register('amount', { valueAsNumber: true })} placeholder="0.00" className="form-input" />
+            {errors.amount && <p className="form-error">{errors.amount.message}</p>}
+          </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Residence ID
-              </label>
-              <input
-                type="number"
-                {...register('residenceId', {
-                  required: 'Residence ID is required',
-                  min: { value: 1, message: 'Residence ID must be greater than 0' }
-                })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="1"
-              />
-              {errors.residenceId && (
-                <p className="mt-1 text-sm text-red-600">{errors.residenceId.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Company ID
-              </label>
-              <input
-                type="number"
-                {...register('companyId', {
-                  required: 'Company ID is required',
-                  min: { value: 1, message: 'Company ID must be greater than 0' }
-                })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="1"
-              />
-              {errors.companyId && (
-                <p className="mt-1 text-sm text-red-600">{errors.companyId.message}</p>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {loading ? 'Creating Bill...' : 'Create Bill'}
+          <div className="flex gap-3 mt-1">
+            <button type="submit" disabled={loading} className="btn-primary flex-1 py-2.5">
+              {loading ? 'Creating...' : 'Create Bill'}
             </button>
-          </form>
-        </div>
+            <button type="button" onClick={() => router.back()} className="btn-secondary flex-1 py-2.5">
+              Back
+            </button>
+          </div>
+        </form>
       </div>
-    </div>
   );
 }

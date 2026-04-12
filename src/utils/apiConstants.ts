@@ -1,4 +1,3 @@
-// utils/api.ts
 
 export const API_URL = "http://localhost:8080/api/v1";
 export const BEARER_TOKEN_PREFIX: string = "Bearer ";

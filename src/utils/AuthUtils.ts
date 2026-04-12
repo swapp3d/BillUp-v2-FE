@@ -32,9 +32,8 @@ export const matchPath = (path: string, patterns: string[]): boolean => {
     });
 };
 
-/**
- * Logs in the user and stores the JWT token and user ID in localStorage.
- */
+
+ //Logs in the user and stores the JWT token and user ID in localStorage
 export const loginAndStoreToken = async (
     email: string,
     password: string

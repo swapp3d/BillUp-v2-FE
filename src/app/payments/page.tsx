@@ -1,68 +1,78 @@
 'use client';
 
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useState, useEffect } from 'react';
-import { TextField, Button, Paper, Typography, Box } from '@mui/material';
-import { loginAndStoreToken } from '@/utils/AuthUtils';
 import { billApi } from '@/services/billApi';
-import { PAYMENT_ENDPOINT } from '@/utils/apiConstants';
 import { Bill } from '@/types/bill';
 import axios from 'axios';
-import { jwtDecode } from 'jwt-decode';
+import { API_URL } from '@/utils/apiConstants';
+import { validateToken } from '@/utils/AuthUtils';
+import { LOGIN_PATH } from '@/utils/routes';
+import { backgrounds, glassPaneCss, colors } from '@/styles/theme';
 
-export default function PaymentPage() {
-    const router = useRouter();
+export default function PaymentPageWrapper() {
+    return (
+        <Suspense fallback={
+            <div className="min-h-screen flex items-center justify-center" style={{ background: backgrounds.yellowPurple }}>
+                <p style={{ color: colors.muted }}>Loading...</p>
+            </div>
+        }>
+            <PaymentPage />
+        </Suspense>
+    );
+}
+
+function PaymentPage() {
+    const router       = useRouter();
     const searchParams = useSearchParams();
-    const billId = searchParams.get('billId');
+    const billId       = searchParams.get('billId');
 
-    const [bill, setBill] = useState<Bill | null>(null);
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
+    const [bill, setBill]             = useState<Bill | null>(null);
     const [methodToken, setMethodToken] = useState('');
-    const [provider, setProvider] = useState('PAYPAL');
-    const [loading, setLoading] = useState(false);
+    const [provider, setProvider]     = useState('PAYPAL');
+    const [loading, setLoading]       = useState(false);
+    const [fetchingBill, setFetching] = useState(true);
 
     useEffect(() => {
-        const fetchBill = async () => {
-            try {
-                const userId = localStorage.getItem('userId');
-                if (!userId || !billId) return;
-
-                const bills = await billApi.getBillsByUserId(parseInt(userId));
-                const targetBill = bills.find((b) => b.id === parseInt(billId as string));
-                if (targetBill) setBill(targetBill);
-            } catch (err) {
-                console.error('Failed to fetch bill:', err);
-            }
-        };
-
-        fetchBill();
+        const token = localStorage.getItem('accessToken');
+        if (!token || !validateToken(token)) {
+            router.replace(LOGIN_PATH);
+            return;
+        }
+        billApi.getMyBills()
+            .then(bills => {
+                const found = bills.find(b => b.id === Number(billId));
+                if (found) setBill(found);
+            })
+            .catch(console.error)
+            .finally(() => setFetching(false));
     }, [billId]);
 
     const handlePay = async () => {
+        const token  = localStorage.getItem('accessToken');
+        const userId = localStorage.getItem('userId');
+        if (!token || !userId || !bill) {
+            alert('Session expired. Please log in again.');
+            router.replace(LOGIN_PATH);
+            return;
+        }
+        if (!methodToken.trim()) {
+            alert('Please enter a payment token.');
+            return;
+        }
         setLoading(true);
         try {
-            const token = await loginAndStoreToken(email, password);
-            const decoded = jwtDecode<{ userId: number }>(token);
-            const userId = decoded.userId;
-
-            if (!userId) {
-                alert("Invalid token: userId missing.");
-                return;
-            }
-
-            await axios.post(PAYMENT_ENDPOINT, {
-                billId: bill?.id,
-                userId: userId,
-                amount: bill?.amount,
-                provider,
-                methodToken,
-            }, {
-                headers: {
-                    Authorization: `Bearer ${token}`
+            await axios.post(
+                `${API_URL}/payment/pay`,
+                {
+                    billId:      bill.id,
+                    userId:      Number(userId),
+                    amount:      bill.remainingAmount > 0 ? bill.remainingAmount : bill.amount,
+                    provider,
+                    methodToken,
                 },
-            });
-
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
             alert('Payment successful!');
             router.push('/bills');
         } catch (err: any) {
@@ -73,94 +83,59 @@ export default function PaymentPage() {
     };
 
     return (
-        <Box
-            sx={{
-                minHeight: '100vh',
-                background: 'linear-gradient(to bottom right, #fde68a, #c084fc)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                p: 4,
-            }}
+        <div
+            className="min-h-screen flex items-center justify-center px-4 page-enter"
+            style={{ background: backgrounds.yellowPurple }}
         >
-        <Paper
-                elevation={4}
-                sx={{
-                    width: '100%',
-                    maxWidth: 480,
-                    p: 4,
-                    borderRadius: 3,
-                    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-                    backdropFilter: 'blur(6px)',
-                    WebkitBackdropFilter: 'blur(6px)',
-                }}
-            >
-                <Typography variant="h5" sx={{ mb: 3, textAlign: 'center' }}>
-                    Confirm Payment
-                </Typography>
+            <div style={glassPaneCss} className="w-full max-w-md p-8 flex flex-col gap-4">
 
-                {bill ? (
-                    <Typography variant="h6" sx={{ mb: 4, textAlign: 'center' }}>
-                        You need to pay: <strong>${bill.amount.toFixed(2)}</strong>
-                    </Typography>
+                <h2 style={{ fontFamily: 'var(--font-heading)', color: colors.heading, fontSize: '1.5rem', fontWeight: 700, textAlign: 'center' }}>
+                    Confirm Payment
+                </h2>
+
+                {fetchingBill ? (
+                    <p className="text-center text-sm" style={{ color: colors.muted }}>Loading bill details...</p>
+                ) : bill ? (
+                    <div className="rounded-xl p-4 text-center border 1.5px border-[#d1d5db]" style={{ backgroundColor: 'rgba(255,255,255,0.3)' }}>
+                        <p className="font-semibold" style={{ color: colors.heading }}>{bill.name}</p>
+                        <p className="text-sm mt-0.5" style={{ color: colors.muted }}>{bill.companyName}</p>
+                        <p className="text-2xl font-bold mt-2" style={{ color: colors.heading }}>
+                            ${(bill.remainingAmount > 0 ? bill.remainingAmount : bill.amount).toFixed(2)}
+                        </p>
+                    </div>
                 ) : (
-                    <Typography sx={{ mb: 4, textAlign: 'center', color: 'gray' }}>
-                        Loading bill details...
-                    </Typography>
+                    <p className="text-center text-sm" style={{ color: '#dc2626' }}>Bill not found.</p>
                 )}
 
-                <TextField
-                    label="Email"
-                    fullWidth
-                    sx={{ mb: 3 }}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                />
-                <TextField
-                    label="Password"
-                    type="password"
-                    fullWidth
-                    sx={{ mb: 3 }}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                />
-                <TextField
-                    label="Payment Token"
-                    fullWidth
-                    sx={{ mb: 3 }}
-                    value={methodToken}
-                    onChange={(e) => setMethodToken(e.target.value)}
-                />
-                <TextField
-                    label="Provider"
-                    fullWidth
-                    sx={{ mb: 4 }}
-                    value={provider}
-                    onChange={(e) => setProvider(e.target.value)}
-                />
+                <div>
+                    <label className="form-label">Payment Token</label>
+                    <input
+                        className="form-input"
+                        placeholder="e.g. tok_visa_4242"
+                        value={methodToken}
+                        onChange={e => setMethodToken(e.target.value)}
+                    />
+                </div>
 
-            <Button
-                fullWidth
-                onClick={handlePay}
-                disabled={loading}
-                sx={{
-                    py: 1.5,
-                    fontWeight: 500,
-                    fontSize: '1rem',
-                    color: '#fff',
-                    backgroundColor: '#10b981',
-                    '&:hover': {
-                        backgroundColor: '#059669',
-                    },
-                    '&:disabled': {
-                        backgroundColor: '#a7f3d0',
-                        color: '#4b5563',
-                    },
-                }}
-            >
-                {loading ? 'Processing...' : 'Pay Now'}
-            </Button>
-        </Paper>
-        </Box>
+                <div>
+                    <label className="form-label">Provider</label>
+                    <input
+                        className="form-input"
+                        placeholder="PAYPAL / STRIPE"
+                        value={provider}
+                        onChange={e => setProvider(e.target.value)}
+                    />
+                </div>
+
+                <button
+                    onClick={handlePay}
+                    disabled={loading || !bill}
+                    className="btn-primary w-full py-2.5"
+                    style={{ marginTop: '4px' }}
+                >
+                    {loading ? 'Processing...' : 'Pay Now'}
+                </button>
+            </div>
+        </div>
     );
 }

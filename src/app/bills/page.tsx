@@ -1,4 +1,3 @@
-// pages/user/bills.tsx
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -7,286 +6,189 @@ import { billApi } from '@/services/billApi';
 import { Bill, BillStatus, BillPriority, BillType } from '@/types/bill';
 import { validateToken } from '@/utils/AuthUtils';
 import { LOGIN_PATH } from '@/utils/routes';
+import { backgrounds, glassPaneCss, statusClasses, priorityClasses, colors } from '@/styles/theme';
+
+const formatDate     = (d: string) => new Date(d).toLocaleDateString();
+const formatCurrency = (n: number) => `$${n.toFixed(2)}`;
+
+const BILL_TYPE_LABELS: Record<BillType, string> = {
+    [BillType.ELECTRICITY]:   'Electricity',
+    [BillType.COLD_WATER]:    'Cold Water',
+    [BillType.HOT_WATER]:     'Hot Water',
+    [BillType.GAS]:           'Gas',
+    [BillType.INTERNET]:      'Internet',
+    [BillType.HOUSE_SERVICE]: 'House Service',
+};
+
+type FilterKey = 'all' | 'open' | 'paid' | 'overdue';
+const FILTERS: { key: FilterKey; label: string }[] = [
+    { key: 'all',     label: 'All'     },
+    { key: 'open',    label: 'Open'    },
+    { key: 'paid',    label: 'Paid'    },
+    { key: 'overdue', label: 'Overdue' },
+];
+
+// Paid bills sink to the bottom within any filter view
+function sortBills(bills: Bill[]): Bill[] {
+    return [...bills].sort((a, b) => {
+        const aPaid = a.status === BillStatus.PAID ? 1 : 0;
+        const bPaid = b.status === BillStatus.PAID ? 1 : 0;
+        return aPaid - bPaid;
+    });
+}
 
 export default function UserBillsPage() {
-    const [bills, setBills] = useState<Bill[]>([]);
+    const [bills, setBills]     = useState<Bill[]>([]);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');
-    const [filter, setFilter] = useState<'all' | 'open' | 'paid' | 'overdue'>('all');
+    const [error, setError]     = useState('');
+    const [filter, setFilter]   = useState<FilterKey>('all');
     const router = useRouter();
 
-    // Get user ID from localStorage (your existing system)
-    const getUserId = (): number | null => {
-        const userId = localStorage.getItem('userId');
-        return userId ? parseInt(userId) : null;
-    };
-
-    const userId = getUserId();
-
-    const handlePayBill = (billId: number) => {
-        router.push(`/payments?billId=${billId}`);
-    };
-
-
     useEffect(() => {
-        // Check if user is authenticated using your existing validation
         const token = localStorage.getItem('accessToken');
-        if (!token || !validateToken(token) || !userId) {
-            router.push(LOGIN_PATH); // Using your route constant
+        if (!token || !validateToken(token)) {
+            router.push(LOGIN_PATH);
             return;
         }
+        billApi.getMyBills()
+            .then(setBills)
+            .catch(e => setError(e.response?.data?.message || 'Failed to fetch bills'))
+            .finally(() => setLoading(false));
+    }, []);
 
-        fetchBills();
-    }, [userId, router]);
-
-    const fetchBills = async () => {
-        if (!userId) {
-            setError('User not authenticated');
-            setLoading(false);
-            return;
-        }
-
-        try {
-            setLoading(true);
-            const data = await billApi.getBillsByUserId(userId);
-            setBills(data);
-        } catch (err: any) {
-            setError(err.response?.data?.message || 'Failed to fetch bills');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const formatDate = (dateString: string) => {
-        return new Date(dateString).toLocaleDateString();
-    };
-
-    const formatCurrency = (amount: number) => {
-        return `$${amount.toFixed(2)}`;
-    };
-
-    const getBillTypeLabel = (type: BillType) => {
-        switch (type) {
-            case BillType.ELECTRICITY: return 'Electricity';
-            case BillType.COLD_WATER: return 'Cold Water';
-            case BillType.HOT_WATER: return 'Hot Water';
-            case BillType.GAS: return 'Gas';
-            case BillType.INTERNET: return 'Internet';
-            case BillType.HOUSE_SERVICE: return 'House Service';
-            default: return type;
-        }
-    };
-
-    const getStatusBadgeClass = (status: BillStatus) => {
-        switch (status) {
-            case BillStatus.PAID:
-                return 'bg-green-100 text-green-800';
-            case BillStatus.OPEN:
-                return 'bg-yellow-100 text-yellow-800';
-            case BillStatus.FAILED:
-                return 'bg-red-100 text-red-800';
-            default:
-                return 'bg-gray-100 text-gray-800';
-        }
-    };
-
-    const getPriorityBadgeClass = (priority: BillPriority) => {
-        switch (priority) {
-            case BillPriority.LOW:
-                return 'bg-blue-100 text-blue-800';
-            case BillPriority.MEDIUM:
-                return 'bg-yellow-100 text-yellow-800';
-            case BillPriority.HIGH:
-                return 'bg-orange-100 text-orange-800';
-            case BillPriority.OVERDUE:
-                return 'bg-red-100 text-red-800';
-            default:
-                return 'bg-gray-100 text-gray-800';
-        }
-    };
-
-    const filteredBills = bills.filter(bill => {
-        if (filter === 'all') return true;
-        if (filter === 'open') return bill.status === BillStatus.OPEN;
-        if (filter === 'paid') return bill.status === BillStatus.PAID;
-        if (filter === 'overdue') return bill.priority === BillPriority.OVERDUE;
+    const filtered = sortBills(bills.filter(b => {
+        if (filter === 'open')    return b.status   === BillStatus.OPEN;
+        if (filter === 'paid')    return b.status   === BillStatus.PAID;
+        if (filter === 'overdue') return b.priority === BillPriority.OVERDUE;
         return true;
-    });
+    }));
 
-    if (loading) {
-        return (
-            <div className="min-h-screen bg-gradient-to-br from-yellow-300 to-purple-400 flex items-center justify-center">
-                <div className="text-xl text-black">Loading bills...</div>
-            </div>
-        );
-    }
+    const openCount   = bills.filter(b => b.status === BillStatus.OPEN).length;
+    const paidCount   = bills.filter(b => b.status === BillStatus.PAID).length;
+    const outstanding = bills.filter(b => b.status === BillStatus.OPEN).reduce((s, b) => s + b.remainingAmount, 0);
 
-    if (error) {
-        return (
-            <div className="min-h-screen bg-gradient-to-br from-yellow-300 to-purple-400 flex items-center justify-center">
-                <div className="text-xl text-red-600">Error: {error}</div>
-            </div>
-        );
-    }
+    if (loading) return <Splash text="Loading bills..."  bg={backgrounds.yellowPurple} />;
+    if (error)   return <Splash text={error}             bg={backgrounds.yellowPurple} isError />;
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-yellow-300 to-purple-400 py-8">
-            <div className="max-w-6xl mx-auto px-4">
-                <div className="bg-transparent rounded-xl shadow-lg p-6 transition-all duration-300">
-                    <div className="mb-8">
-                        <h1 className="text-3xl font-bold text-gray-900 mb-4">My Bills</h1>
+        <div className="min-h-screen py-8 px-4 page-enter" style={{ background: backgrounds.yellowPurple }}>
+            <div className="max-w-6xl mx-auto flex flex-col gap-5">
 
-                        {/* Filter buttons */}
-                        <div className="flex space-x-4 mb-6">
-                            {[
-                                { key: 'all', label: 'All Bills' },
-                                { key: 'open', label: 'Open' },
-                                { key: 'paid', label: 'Paid' },
-                                { key: 'overdue', label: 'Overdue' }
-                            ].map(({ key, label }) => (
-                                <button
-                                    key={key}
-                                    onClick={() => setFilter(key as any)}
-                                    className={`px-4 py-2 rounded-md text-sm font-medium ${
-                                        filter === key
-                                            ? 'bg-cyan-500 text-white'
-                                            : 'bg-white text-gray-700 hover:bg-gray-50'
-                                    } border border-gray-300`}
-                                >
-                                    {label}
-                                </button>
-                            ))}
+                <h1 style={{ fontFamily: 'var(--font-heading)', color: colors.heading, fontSize: '2rem', fontWeight: 800 }}>
+                    My Bills
+                </h1>
+
+                {/* Summary cards */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {[
+                        { label: 'Total',       value: bills.length,                color: colors.heading },
+                        { label: 'Open',        value: openCount,                   color: '#d97706'      },
+                        { label: 'Paid',        value: paidCount,                   color: colors.primary },
+                        { label: 'Outstanding', value: formatCurrency(outstanding), color: '#dc2626'      },
+                    ].map(({ label, value, color }, i) => (
+                        <div
+                            key={label}
+                            className="bg-white rounded-xl shadow-sm p-4 slide-up"
+                            style={{ animationDelay: `${i * 55}ms` }}
+                        >
+                            <p className="text-sm" style={{ color: colors.muted }}>{label}</p>
+                            <p className="text-2xl font-bold" style={{ color }}>{value}</p>
                         </div>
+                    ))}
+                </div>
 
-                        {/* Summary */}
-                        <div className="bg-white bg-opacity-80 rounded-lg shadow p-6 transition-all duration-300 mb-6">
-                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                                <div className="bg-white p-4 rounded-lg shadow">
-                                    <h3 className="text-sm font-medium text-gray-500">Total Bills</h3>
-                                    <p className="text-2xl font-bold text-gray-900">{bills.length}</p>
-                                </div>
-                                <div className="bg-white p-4 rounded-lg shadow">
-                                    <h3 className="text-sm font-medium text-gray-500">Open Bills</h3>
-                                    <p className="text-2xl font-bold text-yellow-600">
-                                        {bills.filter(b => b.status === BillStatus.OPEN).length}
-                                    </p>
-                                </div>
-                                <div className="bg-white p-4 rounded-lg shadow">
-                                    <h3 className="text-sm font-medium text-gray-500">Paid Bills</h3>
-                                    <p className="text-2xl font-bold text-green-600">
-                                        {bills.filter(b => b.status === BillStatus.PAID).length}
-                                    </p>
-                                </div>
-                                <div className="bg-white p-4 rounded-lg shadow">
-                                    <h3 className="text-sm font-medium text-gray-500">Total Outstanding</h3>
-                                    <p className="text-2xl font-bold text-red-600">
-                                        {formatCurrency(
-                                            bills
-                                                .filter(b => b.status === BillStatus.OPEN)
-                                                .reduce((sum, b) => sum + b.remainingAmount, 0)
-                                        )}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                {/* Filter buttons — use .btn-secondary + .is-active for selected */}
+                <div className="flex gap-2 flex-wrap">
+                    {FILTERS.map(({ key, label }) => (
+                        <button
+                            key={key}
+                            onClick={() => setFilter(key)}
+                            className={`btn-secondary px-4 py-1.5 text-sm${filter === key ? ' is-active' : ''}`}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
 
-                    {/* Bills list */}
-                    <div className="bg-white bg-opacity-80 rounded-lg shadow p-6 transition-all duration-300">
-                        {filteredBills.length === 0 ? (
-                            <div className="p-8 text-center text-gray-500">
-                                No bills found for the selected filter.
-                            </div>
-                        ) : (
-                            <div className="overflow-x-auto">
-                                <table className="min-w-full divide-y divide-gray-200">
-                                    <thead className="bg-gray-50">
-                                    <tr>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            Bill Details
+                {/* Table */}
+                <div style={glassPaneCss} className="overflow-hidden">
+                    {filtered.length === 0 ? (
+                        <p className="p-8 text-center" style={{ color: colors.muted }}>No bills found.</p>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="min-w-full divide-y divide-gray-200">
+                                <thead style={{ backgroundColor: 'rgba(255,255,255,0.6)' }}>
+                                <tr>
+                                    {['Bill', 'Amount', 'Due Date', 'Status', 'Priority', 'Company', 'Action'].map(h => (
+                                        <th
+                                            key={h}
+                                            className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider"
+                                        >
+                                            {h}
                                         </th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            Amount
-                                        </th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            Due Date
-                                        </th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            Status
-                                        </th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            Priority
-                                        </th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            Company
-                                        </th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                            Action
-                                        </th>
-                                    </tr>
-                                    </thead>
-                                    <tbody className="bg-white divide-y divide-gray-200">
-                                    {filteredBills.map((bill) => (
-                                        <tr key={bill.id} className="hover:bg-gray-50">
-                                            <td className="px-6 py-4 whitespace-nowrap">
-                                                <div>
-                                                    <div className="text-sm font-medium text-gray-900">
-                                                        {bill.name}
-                                                    </div>
-                                                    <div className="text-sm text-gray-500">
-                                                        {getBillTypeLabel(bill.type)}
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td className="px-6 py-4 whitespace-nowrap">
-                                                <div className="text-sm text-gray-900">
-                                                    {formatCurrency(bill.amount)}
-                                                </div>
-                                                {bill.totalPaid > 0 && (
-                                                    <div className="text-sm text-gray-500">
-                                                        Paid: {formatCurrency(bill.totalPaid)}
-                                                    </div>
-                                                )}
-                                                {bill.remainingAmount > 0 && (
-                                                    <div className="text-sm text-red-600">
-                                                        Remaining: {formatCurrency(bill.remainingAmount)}
-                                                    </div>
-                                                )}
-                                            </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                {formatDate(bill.dueDate)}
-                                            </td>
-                                            <td className="px-6 py-4 whitespace-nowrap">
-                                                <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusBadgeClass(bill.status)}`}>
+                                    ))}
+                                </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100">
+                                {filtered.map((bill, i) => (
+                                    <tr
+                                        key={bill.id}
+                                        className="row-enter"
+                                        style={{
+                                            animationDelay:   `${i * 35}ms`,
+                                            transition:       'background-color 0.15s ease',
+                                            opacity:          bill.status === BillStatus.PAID ? 0.7 : 1,
+                                            backgroundColor:  'transparent',
+                                        }}
+                                        onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.65)')}
+                                        onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
+                                    >
+                                        <td className="px-6 py-4">
+                                            <p className="text-sm font-medium" style={{ color: colors.heading }}>{bill.name}</p>
+                                            <p className="text-xs" style={{ color: colors.muted }}>{BILL_TYPE_LABELS[bill.type]}</p>
+                                        </td>
+                                        <td className="px-6 py-4 text-sm">
+                                            <p style={{ color: colors.heading }}>{formatCurrency(bill.amount)}</p>
+                                            {bill.totalPaid > 0    && <p style={{ color: colors.muted }}>Paid: {formatCurrency(bill.totalPaid)}</p>}
+                                            {bill.remainingAmount > 0 && <p style={{ color: '#dc2626' }}>Left: {formatCurrency(bill.remainingAmount)}</p>}
+                                        </td>
+                                        <td className="px-6 py-4 text-sm" style={{ color: colors.body }}>{formatDate(bill.dueDate)}</td>
+                                        <td className="px-6 py-4">
+                                                <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${statusClasses[bill.status] ?? 'bg-gray-100 text-gray-600'}`}>
                                                     {bill.status}
                                                 </span>
-                                            </td>
-                                            <td className="px-6 py-4 whitespace-nowrap">
-                                                <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getPriorityBadgeClass(bill.priority)}`}>
+                                        </td>
+                                        <td className="px-6 py-4">
+                                                <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${priorityClasses[bill.priority] ?? 'bg-gray-100 text-gray-600'}`}>
                                                     {bill.priority}
                                                 </span>
-                                            </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                {bill.companyName}
-                                            </td>
-                                            <td className="px-6 py-4 whitespace-nowrap">
-                                                <button
-                                                    onClick={() => handlePayBill(bill.id)}
-                                                    className="bg-[#10b981] hover:bg-[#059669] text-white font-medium py-2 px-4 rounded-md text-sm transition-colors duration-200"
-                                                    disabled={bill.status === BillStatus.PAID}
-                                                >
-                                                    Pay
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </div>
+                                        </td>
+                                        <td className="px-6 py-4 text-sm" style={{ color: colors.body }}>{bill.companyName}</td>
+                                        <td className="px-6 py-4">
+                                            <button
+                                                onClick={() => router.push(`/payments?billId=${bill.id}`)}
+                                                disabled={bill.status === BillStatus.PAID}
+                                                className="btn-primary text-sm px-4 py-1.5"
+                                            >
+                                                Pay
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
                 </div>
             </div>
+        </div>
+    );
+}
+
+function Splash({ text, bg, isError }: { text: string; bg: string; isError?: boolean }) {
+    return (
+        <div className="min-h-screen flex items-center justify-center" style={{ background: bg }}>
+            <p className="text-lg" style={{ color: isError ? '#dc2626' : colors.muted }}>{text}</p>
         </div>
     );
 }

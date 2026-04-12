@@ -1,11 +1,6 @@
 "use client";
 
-import {
-    matchPath,
-    NavigateFunction,
-    useLocation,
-    useNavigate,
-} from "react-router-dom";
+import { useRouter, usePathname } from "next/navigation";
 import { AuthProviderProps } from "@/context/types";
 import { useCallback, useEffect, useState } from "react";
 import { clearLocalStorage, validateToken } from "@/utils/AuthUtils";
@@ -14,87 +9,76 @@ import { jwtDecode } from "jwt-decode";
 import { LOGIN_PATH, PUBLIC_PATHS } from "@/utils/routes";
 import { AuthContext } from "@/context/AuthContext";
 
+const safe = (key: string) =>
+    typeof window !== "undefined" ? localStorage.getItem(key) : null;
+
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
-    const navigate: NavigateFunction = useNavigate();
-    const location = useLocation();
+    const router   = useRouter();
+    const pathname = usePathname();
 
-    const [accessToken, setAccessToken] = useState<string | null>(() => {
-        return localStorage.getItem("accessToken");
+    const [accessToken, setAccessToken] = useState<string | null>(() => safe("accessToken"));
+    const [userID,  setUserID]  = useState<number | null>(() => {
+        const s = safe("userId");
+        return s ? parseInt(s, 10) : null;
     });
-
-    const [userID, setUserID] = useState<number | null>(() => {
-        const userIDString = localStorage.getItem("userId");
-        return userIDString ? parseInt(userIDString, 10) : null;
-    });
-
     const [userRoles, setUserRoles] = useState<string[] | null>(() => {
-        const rolesString = localStorage.getItem("roles");
-        return rolesString ? JSON.parse(rolesString) : null;
+        const s = safe("roles");
+        return s ? JSON.parse(s) : null;
     });
+    //name from JWT "name" claim, or email from "sub" as fallback
+    const [userName, setUserName] = useState<string | null>(() => safe("userName"));
 
-    const isLoggedIn = useCallback((): boolean => {
-        return !!accessToken && validateToken(accessToken);
-    }, [accessToken]);
+    const isLoggedIn = useCallback(
+        (): boolean => !!accessToken && validateToken(accessToken),
+        [accessToken]
+    );
 
     const setAuthData = (token: string) => {
-        if (validateToken(token)) {
-            try {
-                const userInfo: ParsedJWTType = jwtDecode<ParsedJWTType>(token);
-                if (userInfo && userInfo.userId && userInfo.roles) {
-                    setAccessToken(token);
-                    setUserID(userInfo.userId);
-                    const rolesArr = Array.isArray(userInfo.roles) ? userInfo.roles : [userInfo.roles];
-                    setUserRoles(rolesArr);
-
-                    localStorage.setItem("accessToken", token);
-                    localStorage.setItem("userId", userInfo.userId.toString());
-                    localStorage.setItem("roles", JSON.stringify(rolesArr));
-                } else {
-                    console.error("Failed to decode token.");
-                    navigate(LOGIN_PATH);
-                }
-            } catch (error) {
-                console.error("Token decoding error:", error);
-                navigate(LOGIN_PATH);
-            }
-        } else {
-            console.error("Invalid or expired token");
+        if (!validateToken(token)) {
             setAccessToken(null);
-            navigate(LOGIN_PATH);
+            router.replace(LOGIN_PATH);
+            return;
+        }
+        try {
+            const info: ParsedJWTType = jwtDecode<ParsedJWTType>(token);
+            if (info?.userId && info?.roles) {
+                const rolesArr  = Array.isArray(info.roles) ? info.roles : [info.roles];
+                // prefer the "name" claim, fall back to email (sub)
+                const resolvedName = info.name ?? info.sub ?? null;
+
+                setAccessToken(token);
+                setUserID(info.userId);
+                setUserRoles(rolesArr);
+                setUserName(resolvedName);
+
+                localStorage.setItem("accessToken", token);
+                localStorage.setItem("userId",      info.userId.toString());
+                localStorage.setItem("roles",        JSON.stringify(rolesArr));
+                if (resolvedName) localStorage.setItem("userName", resolvedName);
+            } else {
+                router.replace(LOGIN_PATH);
+            }
+        } catch {
+            router.replace(LOGIN_PATH);
         }
     };
 
-
-    const validateJwtToken = async (): Promise<boolean> => {
-        return accessToken ? validateToken(accessToken) : false;
-    };
+    const validateJwtToken = async (): Promise<boolean> =>
+        accessToken ? validateToken(accessToken) : false;
 
     useEffect(() => {
         if (!isLoggedIn()) {
             clearLocalStorage();
             setAccessToken(null);
-
-            const isPublicPath = PUBLIC_PATHS.some((path) =>
-                matchPath(path, location.pathname)
-            );
-
-            if (!isPublicPath) {
-                navigate(LOGIN_PATH);
-            }
+            setUserName(null);
+            const isPublic = PUBLIC_PATHS.some(p => pathname === p || pathname.startsWith(p + "/"));
+            if (!isPublic) router.replace(LOGIN_PATH);
         }
-    }, [accessToken, isLoggedIn, location.pathname, navigate]);
+    }, [accessToken, isLoggedIn, pathname]);
 
     return (
         <AuthContext.Provider
-            value={{
-                isLoggedIn,
-                accessToken,
-                setAccessToken,
-                setAuthData,
-                userID,
-                userRoles,
-                validateJwtToken,
-            }}
+            value={{ isLoggedIn, accessToken, setAccessToken, setAuthData, userID, userRoles, userName, validateJwtToken }}
         >
             {children}
         </AuthContext.Provider>

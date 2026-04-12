@@ -1,34 +1,25 @@
-import axios from 'axios';
-import { Bill, CreateBillRequest } from '@/types/bill';
-import { API_URL } from '@/utils/apiConstants';
-
-const API_BASE_URL = API_URL;
-
-const api = axios.create({
-  baseURL: API_BASE_URL,
-});
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('accessToken'); // Using your existing key
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
+import api from './api';
+import { Bill, BillRequestDTO, CreateBillRequest } from '@/types/bill';
 
 export const billApi = {
-  createBill: async (billData: CreateBillRequest): Promise<Bill> => {
-    const response = await api.post('/bills', billData);
-    return response.data;
+
+  createBill: async (residenceId: number, dto: BillRequestDTO): Promise<Bill> => {
+    const res = await api.post(`/bills/residence/${residenceId}`, dto);
+    return res.data;
   },
 
-  getBillsByUserId: async (userId: number): Promise<Bill[]> => {
-    const response = await api.get(`/bills/user/${userId}`);
-    return response.data;
+  getMyBills: async (): Promise<Bill[]> => {
+    const res = await api.get('/bills/my');
+    return res.data;
   },
 
   getAllBills: async (): Promise<Bill[]> => {
-    const response = await api.get('/bills');
-    return response.data;
-  }
+    const res = await api.get('/bills');
+    return res.data;
+  },
+
+  getUnpaidAmount: async (userId: number): Promise<number> => {
+    const res = await api.get(`/bills/user/${userId}/unpaid-amount`);
+    return res.data;
+  },
 };

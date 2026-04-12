@@ -1,4 +1,4 @@
-// src/hooks/useResidences.ts
+
 import { useContext, useCallback } from "react";
 import { AuthContext } from "@/context/AuthContext";
 import {API_URL, BEARER_TOKEN_PREFIX, RESIDENCIES_API_URL} from "@/utils/apiConstants";
@@ -25,7 +25,6 @@ export interface CreateResidenceRequest {
     country: string;
     residenceType: "FLAT" | "HOUSE";
     primary: boolean;
-    //active: boolean;
 }
 
 export function useResidences() {
@@ -93,13 +92,6 @@ export function useResidences() {
         [accessToken]
     );
 
-    /*const setSecondary = useCallback(
-        async (id: number) => {
-            await fetch(`${RESIDENCIES_API_URL}/${id}/set-secondary`, {method: "PUT"});
-        },
-        []
-    );*/
-
     const activate = useCallback(
         async (id: number) => {
             await fetch(`${RESIDENCIES_API_URL}/${id}/activate`, { method: "PUT", headers: {
@@ -136,7 +128,7 @@ export function useResidences() {
                 }
             );
             if (!res.ok) throw new Error("Clone failed");
-            return res.json();  // returns the new Residency payload
+            return res.json();
         },
         [accessToken]
     );

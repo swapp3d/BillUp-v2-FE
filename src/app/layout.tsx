@@ -1,34 +1,31 @@
-// src/app/layout.tsx
 import "./globals.css";
+import { Montserrat_Alternates, Instrument_Sans } from "next/font/google";
 import { ClientProviders } from "./ClientProviders";
-import { Box } from "@mui/material";
 import Navbar from "@/components/Navbar/Navbar";
 
-export default function RootLayout({
-                                       children,
-                                   }: {
-    children: React.ReactNode;
-}) {
-    return (
-        <html lang="en">
-        <body>
-        <ClientProviders>
-            <Box>
-                {/* always show the navbar */}
-                <Navbar />
+const heading = Montserrat_Alternates({
+    subsets: ["latin"],
+    weight:  ["600", "700", "800"],
+    variable:"--font-heading",
+    display: "swap",
+});
 
-                {/* page content goes here */}
-                <Box
-                    sx={{
-                        height: "calc(100vh - 64px)",
-                        overflowY: "auto",
-                        backgroundColor: "white",
-                        color: "black",
-                    }}
-                >
-                    {children}
-                </Box>
-            </Box>
+const body = Instrument_Sans({
+    subsets: ["latin"],
+    weight:  ["400", "500", "600"],
+    variable:"--font-body",
+    display: "swap",
+});
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+    return (
+        <html lang="en" className={`${heading.variable} ${body.variable}`} suppressHydrationWarning>
+        <body style={{ margin: 0, minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+        <ClientProviders>
+            <Navbar />
+            <main style={{ flex: 1 }}>
+                {children}
+            </main>
         </ClientProviders>
         </body>
         </html>

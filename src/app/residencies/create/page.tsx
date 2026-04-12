@@ -1,250 +1,135 @@
-"use client";
+'use client';
 
-import { useState, useEffect } from "react";
-import {
-    Box,
-    TextField,
-    MenuItem,
-    FormControlLabel,
-    Checkbox,
-    Button,
-    Typography,
-    Autocomplete,
-} from "@mui/material";
-import { useRouter } from "next/navigation";
-import { useResidences } from "@/hooks/useResidencies";
-import type { CreateResidenceRequest } from "@/hooks/useResidencies";
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { residenceApi } from '@/services/residenceApi';
+import { backgrounds, glassPaneCss, colors } from '@/styles/theme';
 
 const mockAddresses = [
-    {
-        full: "Gedimino pr. 9",
-        city: "Vilnius",
-        postalCode: "LT-01103",
-        country: "Lithuania",
-    },
-    {
-        full: "Antakalnio g. 12",
-        city: "Vilnius",
-        postalCode: "LT-10232",
-        country: "Lithuania",
-    },
-    {
-        full: "10 Downing Street, London",
-        city: "London",
-        postalCode: "SW1A 2AA",
-        country: "UK",
-    },
-    {
-        full: "Brīvības iela 21",
-        city: "Riga",
-        postalCode: "LV-1010",
-        country: "Latvia",
-    },
-    {
-        full: "Khreshchatyk St, 22",
-        city: "Kyiv",
-        postalCode: "01001",
-        country: "Ukraine",
-    },
-    {
-        full: "Deribasivska St, 5",
-        city: "Odesa",
-        postalCode: "65000",
-        country: "Ukraine",
-    },
-    {
-        full: "Pärnu mnt 10",
-        city: "Tallinn",
-        postalCode: "10148",
-        country: "Estonia",
-    },
-    {
-        full: "Riia 2",
-        city: "Tartu",
-        postalCode: "51004",
-        country: "Estonia",
-    },
+    { full: 'Gedimino pr. 9',            city: 'Vilnius',  postalCode: 'LT-01103', country: 'Lithuania' },
+    { full: 'Antakalnio g. 12',           city: 'Vilnius',  postalCode: 'LT-10232', country: 'Lithuania' },
+    { full: '10 Downing Street, London',  city: 'London',   postalCode: 'SW1A 2AA', country: 'UK'        },
+    { full: 'Brīvības iela 21',           city: 'Riga',     postalCode: 'LV-1010',  country: 'Latvia'    },
+    { full: 'Khreshchatyk St, 22',        city: 'Kyiv',     postalCode: '01001',    country: 'Ukraine'   },
+    { full: 'Pärnu mnt 10',              city: 'Tallinn',  postalCode: '10148',    country: 'Estonia'   },
+    { full: 'Riia 2',                     city: 'Tartu',    postalCode: '51004',    country: 'Estonia'   },
 ];
 
 export default function CreateResidencePage() {
     const router = useRouter();
-    const { createResidence } = useResidences();
-
     const [values, setValues] = useState({
-        streetAddress: "",
-        flatNumber: "",
-        city: "",
-        postalCode: "",
-        country: "",
-        residenceType: "FLAT" as "FLAT" | "HOUSE",
+        streetAddress: '',
+        flatNumber: '',
+        city: '',
+        postalCode: '',
+        country: '',
+        residenceType: 'FLAT' as 'FLAT' | 'HOUSE',
         isPrimary: false,
     });
     const [submitting, setSubmitting] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState('');
 
-    const handle = <K extends keyof typeof values>(
-        key: K,
-        val: typeof values[K]
-    ) => setValues((v) => ({ ...v, [key]: val }));
+    const set = <K extends keyof typeof values>(key: K, val: typeof values[K]) =>
+        setValues(v => ({ ...v, [key]: val }));
+
+    const handleStreetChange = (val: string) => {
+        set('streetAddress', val);
+        const match = mockAddresses.find(a => a.full === val);
+        if (match) {
+            setValues(v => ({ ...v, streetAddress: val, city: match.city, postalCode: match.postalCode, country: match.country }));
+        }
+    };
 
     const onSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setSubmitting(true);
-        setError(null);
-
-        const payload: CreateResidenceRequest = {
-            streetAddress: values.streetAddress,
-            flatNumber: values.flatNumber || undefined,
-            city: values.city,
-            postalCode: values.postalCode,
-            country: values.country,
-            residenceType: values.residenceType,
-            primary: values.isPrimary,
-        };
-
+        setError('');
         try {
-            await createResidence(payload);
-            router.push("/residencies");
+            await residenceApi.createResidence({
+                streetAddress: values.streetAddress,
+                flatNumber:    values.flatNumber || undefined,
+                city:          values.city,
+                postalCode:    values.postalCode,
+                country:       values.country,
+                residenceType: values.residenceType,
+                isPrimary:     values.isPrimary,
+            });
+            router.push('/residencies');
         } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Unknown error");
+            setError(err instanceof Error ? err.message : 'Something went wrong');
             setSubmitting(false);
         }
     };
 
     return (
-        <Box
-            sx={{
-                minHeight: "100vh",
-                background: "linear-gradient(to bottom right, #bfdbfe, #bbf7d0)",
-                py: 6,
-                px: 2,
-            }}
-        >
-            <Box
-                component="form"
-                onSubmit={onSubmit}
-                sx={{
-                    maxWidth: 600,
-                    mx: "auto",
-                    backgroundColor: "#ffffff",
-                    borderRadius: 2,
-                    boxShadow: 3,
-                    p: 4,
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 2,
-                }}
-            >
-                <Typography variant="h5">Add a New Residence</Typography>
+        <div className="min-h-screen py-10 px-4 flex justify-center items-start page-enter" style={{ background: backgrounds.blueMint }}>
+            <form onSubmit={onSubmit} style={glassPaneCss} className="w-full max-w-md p-8 flex flex-col gap-4">
+                <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-heading)', color: colors.heading }}>
+                    Add a New Residence
+                </h2>
 
-                <Autocomplete
-                    freeSolo
-                    options={
-                        values.streetAddress.length >= 2
-                            ? mockAddresses.map((addr) => addr.full)
-                            : []
-                    }
-                    value={values.streetAddress}
-                    onInputChange={(e, val) => {
-                        handle("streetAddress", val);
-                        const match = mockAddresses.find((addr) => addr.full === val);
-                        if (match) {
-                            handle("city", match.city);
-                            handle("postalCode", match.postalCode);
-                            handle("country", match.country);
-                        }
-                    }}
-                    renderInput={(params) => (
-                        <TextField {...params} label="Street Address" required />
-                    )}
-                />
+                <div>
+                    <label className="form-label">Street Address</label>
+                    <input
+                        list="addr-list"
+                        value={values.streetAddress}
+                        onChange={e => handleStreetChange(e.target.value)}
+                        required
+                        placeholder="Start typing..."
+                        className="form-input"
+                    />
+                    <datalist id="addr-list">
+                        {mockAddresses.map(a => <option key={a.full} value={a.full} />)}
+                    </datalist>
+                </div>
 
-                <TextField
-                    label="Flat Number"
-                    placeholder="e.g. Apt 5B"
-                    value={values.flatNumber}
-                    onChange={(e) => handle("flatNumber", e.target.value)}
-                />
-                <TextField
-                    required
-                    label="City"
-                    placeholder="e.g. Vilnius"
-                    value={values.city}
-                    onChange={(e) => handle("city", e.target.value)}
-                />
-                <TextField
-                    required
-                    label="Postal Code"
-                    placeholder="e.g. LT-01103"
-                    value={values.postalCode}
-                    onChange={(e) => handle("postalCode", e.target.value)}
-                />
-                <TextField
-                    required
-                    label="Country"
-                    placeholder="e.g. Lithuania"
-                    value={values.country}
-                    onChange={(e) => handle("country", e.target.value)}
-                />
+                <div>
+                    <label className="form-label">Flat Number (optional)</label>
+                    <input value={values.flatNumber} onChange={e => set('flatNumber', e.target.value)} placeholder="Apt 5B" className="form-input" />
+                </div>
 
-                <TextField
-                    select
-                    label="Type"
-                    value={values.residenceType}
-                    onChange={(e) =>
-                        handle("residenceType", e.target.value as "FLAT" | "HOUSE")
-                    }
-                >
-                    <MenuItem value="FLAT">Flat</MenuItem>
-                    <MenuItem value="HOUSE">House</MenuItem>
-                </TextField>
-
-                <FormControlLabel
-                    control={
-                        <Checkbox
-                            checked={values.isPrimary}
-                            onChange={(e) => handle("isPrimary", e.target.checked)}
+                {([['city', 'City'], ['postalCode', 'Postal Code'], ['country', 'Country']] as const).map(([key, label]) => (
+                    <div key={key}>
+                        <label className="form-label">{label}</label>
+                        <input
+                            value={values[key]}
+                            onChange={e => set(key, e.target.value)}
+                            required
+                            className="form-input"
                         />
-                    }
-                    label="Make this my primary residence"
-                />
+                    </div>
+                ))}
 
-                {error && (
-                    <Typography color="error" variant="body2">
-                        {error}
-                    </Typography>
-                )}
+                <div>
+                    <label className="form-label">Type</label>
+                    <select value={values.residenceType} onChange={e => set('residenceType', e.target.value as 'FLAT' | 'HOUSE')} className="form-input">
+                        <option value="FLAT">Flat</option>
+                        <option value="HOUSE">House</option>
+                    </select>
+                </div>
 
+                <label className="flex items-center gap-2 cursor-pointer text-sm" style={{ color: colors.body }}>
+                    <input
+                        type="checkbox"
+                        checked={values.isPrimary}
+                        onChange={e => set('isPrimary', e.target.checked)}
+                        className="rounded"
+                    />
+                    Make this my primary residence
+                </label>
 
-                <Box sx={{display: "flex", gap: 2}}>
-                    <Button
-                        type="submit"
-                        variant="contained"
-                        disabled={submitting}
-                        sx={{
-                            backgroundColor: "#10b981",
-                            "&:hover": {backgroundColor: "#059669"},
-                        }}
-                    >
-                        {submitting ? "Creating…" : "Create"}
-                    </Button>
-                    <Button
-                        variant="outlined"
-                        onClick={() => router.back()}
-                        disabled={submitting}
-                        sx={{
-                            color: "#ef4444",
-                            borderColor: "#ef4444",
-                            "&:hover": {
-                                backgroundColor: "#fee2e2",
-                                borderColor: "#dc2626",
-                            },
-                        }}
-                    >
+                {error && <p className="form-error">{error}</p>}
+
+                <div className="flex gap-3 mt-1">
+                    <button type="submit" disabled={submitting} className="btn-primary flex-1 py-2.5">
+                        {submitting ? 'Creating...' : 'Create'}
+                    </button>
+                    <button type="button" onClick={() => router.back()} disabled={submitting} className="btn-secondary flex-1 py-2.5">
                         Cancel
-                    </Button>
-                </Box>
-            </Box>
-        </Box>
+                    </button>
+                </div>
+            </form>
+        </div>
     );
 }

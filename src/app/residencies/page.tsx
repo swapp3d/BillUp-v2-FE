@@ -1,201 +1,198 @@
-// app/residences/page.tsx
-"use client";
+'use client';
 
-import { useEffect, useState } from "react";
-import {
-    Box, Grid, Card, CardHeader, CardContent,
-    CardActions, Typography, Chip, TextField,
-    IconButton, Fab, Button
-} from "@mui/material";
-import SearchIcon from "@mui/icons-material/Search";
-import HomeIcon from "@mui/icons-material/Home";
-import ApartmentIcon from "@mui/icons-material/Apartment";
-import AddIcon from "@mui/icons-material/Add";
-import Link from "next/link"
-import { useResidences, Residency } from "@/hooks/useResidencies";
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { residenceApi } from '@/services/residenceApi';
+import { Residence } from '@/types/residence';
+import { backgrounds, glassPaneCss, statusClasses, colors } from '@/styles/theme';
 
 export default function ResidencesPage() {
-    const {
-        getResidences,
-        searchResidences,
-        setPrimary,
-        deactivate,
-        activate,
-        cloneResidence,
-    } = useResidences();
-
-    const [homes, setHomes] = useState<Residency[]>([]);
-    const [query, setQuery] = useState("");
+    const [homes, setHomes]     = useState<Residence[]>([]);
+    const [query, setQuery]     = useState('');
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const loader = query.trim()
-            ? () => searchResidences(query)
-            : () => getResidences();
-
-        loader()
+        residenceApi.getMyResidences()
             .then(setHomes)
-            .catch(console.error);
-    }, [query, getResidences, searchResidences]);
+            .catch(console.error)
+            .finally(() => setLoading(false));
+    }, []);
+
+    const filtered = query.trim()
+        ? homes.filter(r =>
+            r.fullAddress?.toLowerCase().includes(query.toLowerCase()) ||
+            r.streetAddress?.toLowerCase().includes(query.toLowerCase())
+        )
+        : homes;
 
     const onMakePrimary = async (id: number) => {
-        await setPrimary(id);
+        await residenceApi.setPrimary(id);
         setHomes(h => h.map(r => ({ ...r, primary: r.id === id })));
     };
 
-    const onDeactivate = async (id: number) => {
-        await deactivate(id);
-        setHomes(h => h.map(r => r.id === id ? { ...r, active: false } : r));
+    const onToggleActive = async (id: number, currentlyActive: boolean) => {
+        if (currentlyActive) await residenceApi.deactivate(id);
+        else                 await residenceApi.activate(id);
+        setHomes(h => h.map(r => r.id === id ? { ...r, active: !currentlyActive } : r));
     };
-
-    const onActivate = async (id: number) => {
-        await activate(id);
-        setHomes(h => h.map(r => r.id === id ? { ...r, active: true } : r));
-    }
-
-    const onUseAddress = async (id: number) => {
-        const newRes = await cloneResidence(id);
-        // prepend the newly cloned residence to the list
-        setHomes(h => [newRes, ...h]);
-    };
-
-    const isSearching = query.trim().length > 0;
 
     return (
-        <Box
-            sx={{
-                minHeight: "100vh",
-                background: "linear-gradient(to bottom right, #bfdbfe, #bbf7d0)",
-                p: 4,
-                position: "relative",
-            }}
-        >
+        <div className="min-h-screen py-8 px-4 page-enter" style={{ background: backgrounds.blueMint }}>
+            <div className="max-w-5xl mx-auto flex flex-col gap-5">
 
-            <Box
-                sx={{
-                    maxWidth: "1200px",
-                    mx: "auto",
-                    bgcolor: "rgba(255, 255, 255, 0.3)",
-                    borderRadius: 4,
-                    boxShadow: 4,
-                    p: 4,
-                    backdropFilter: "blur(6px)",
-                    WebkitBackdropFilter: "blur(6px)",
-                    transition: "all 0.3s ease-in-out",
-                }}
-            >
-                {/* Search Bar */}
-                <Box sx={{ mb: 4, display: "flex", gap: 2 }}>
-                    <TextField
-                        fullWidth
-                        placeholder="Search residences..."
-                        value={query}
-                        onChange={e => setQuery(e.target.value)}
-                        variant="outlined"
-                    />
-                    <IconButton>
-                        <SearchIcon />
-                    </IconButton>
-                </Box>
+                <div className="flex items-center justify-between flex-wrap gap-3">
+                    <h1 style={{ fontFamily: 'var(--font-heading)', color: colors.heading, fontSize: '2rem', fontWeight: 800 }}>
+                        My Residences
+                    </h1>
+                    <Link href="/residencies/create" className="btn-primary px-4 py-2 text-sm">
+                        + Add Residence
+                    </Link>
+                </div>
 
-                {/* Results Grid */}
-                <Grid container spacing={4} justifyContent="center"
-                      sx={{
-                          display: "flex",
-                          flexWrap: "wrap",
-                      }}
-                >
-                    {homes.map(r => (
-                        <Grid item xs={12} sm={6} md={4} key={r.id} sx={{display: "flex", justifyContent: "center"}}
-                            >
-                            <Card
-                                variant="outlined"
-                                sx={{
-                                    height: "100%",
-                                    display: "flex",
-                                    flexDirection: "column",
-                                    borderRadius: 4,
-                                    boxShadow: 2,
-                                }}
-                            >
-                                <CardHeader
-                                    avatar={
-                                        r.residencyType === "FLAT"
-                                            ? <ApartmentIcon color="action" />
-                                            : <HomeIcon color="action" />
-                                    }
-                                    action={
-                                        <Chip
-                                            label={r.primary ? "Primary" : "Secondary"}
-                                            color={r.primary ? "success" : "warning"}
-                                            size="small"
-                                        />
-                                    }
-                                    title={<Typography variant="h6">{r.fullAddress}</Typography>}
-                                    subheader={`${r.city}, ${r.postalCode}`}
-                                />
-                                <CardContent sx={{ flexGrow: 1 }}>
-                                    {!r.active && (
-                                        <Typography variant="body2" color="text.secondary">
-                                            (deactivated)
-                                        </Typography>
-                                    )}
-                                </CardContent>
-                                <CardActions>
-                                    {!r.primary && !isSearching && (
-                                        <Button
-                                            size="small"
-                                            onClick={() => onMakePrimary(r.id)}
-                                        >
-                                            Make Primary
-                                        </Button>
-                                    )}
-                                    {r.active ? (
-                                        <Button
-                                            size="small"
-                                            onClick={() => onDeactivate(r.id)}
-                                            color="warning"
-                                        >
-                                            Deactivate
-                                        </Button>
-                                    ) : (
-                                        <Button
-                                            size="small"
-                                            onClick={() => onActivate(r.id)}
-                                            color="success"
-                                        >
-                                            Activate
-                                        </Button>
-                                    )}
-                                </CardActions>
-                            </Card>
-                        </Grid>
-                    ))}
-                </Grid>
-            </Box>
+                <input
+                    className="form-input"
+                    placeholder="Search by address..."
+                    value={query}
+                    onChange={e => setQuery(e.target.value)}
+                />
 
-
-            <Fab
-                component={Link}
-                href="/residencies/create"
-                aria-label="add"
-                sx={{
-                    position: "fixed",
-                    top: 120,
-                    right: 200,
-                    backgroundColor: "rgba(255, 255, 255, 0.6)",
-                    color: "#6b7280",
-                    backdropFilter: "blur(4px)",
-                    WebkitBackdropFilter: "blur(4px)",
-                    boxShadow: 3,
-                    "&:hover": {
-                        backgroundColor: "rgba(255, 255, 255, 0.8)",
-                    },
-                }}
-            >
-                <AddIcon />
-            </Fab>
-        </Box>
+                <div style={glassPaneCss} className="overflow-hidden">
+                    {loading ? (
+                        <p className="p-8 text-center" style={{ color: colors.muted }}>Loading...</p>
+                    ) : filtered.length === 0 ? (
+                        <p className="p-8 text-center" style={{ color: colors.muted }}>No residences found.</p>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="min-w-full divide-y divide-gray-200">
+                                <thead style={{ backgroundColor: 'rgba(255,255,255,0.6)' }}>
+                                <tr>
+                                    {['Address', 'City', 'Type', 'Status', 'Primary', 'Actions'].map(h => (
+                                        <th key={h} className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                                            {h}
+                                        </th>
+                                    ))}
+                                </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100">
+                                {filtered.map((r, i) => (
+                                    <tr
+                                        key={r.id}
+                                        className="row-enter"
+                                        style={{
+                                            animationDelay:  `${i * 40}ms`,
+                                            transition:      'background-color 0.15s ease',
+                                            backgroundColor: 'transparent',
+                                        }}
+                                        onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.65)')}
+                                        onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
+                                    >
+                                        <td className="px-6 py-4">
+                                            <p className="text-sm font-medium" style={{ color: colors.heading }}>{r.fullAddress}</p>
+                                            {r.flatNumber && <p className="text-xs" style={{ color: colors.muted }}>Flat {r.flatNumber}</p>}
+                                        </td>
+                                        <td className="px-6 py-4 text-sm" style={{ color: colors.body }}>
+                                            {r.city}, {r.postalCode}
+                                        </td>
+                                        <td className="px-6 py-4 text-sm" style={{ color: colors.body }}>
+                                            {r.residenceType}
+                                        </td>
+                                        <td className="px-6 py-4">
+                                                <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${r.active ? statusClasses['Active'] : statusClasses['Inactive']}`}>
+                                                    {r.active ? 'Active' : 'Inactive'}
+                                                </span>
+                                        </td>
+                                        <td className="px-6 py-4">
+                                                <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${r.primary ? statusClasses['Primary'] : statusClasses['Secondary']}`}>
+                                                    {r.primary ? 'Primary' : 'Secondary'}
+                                                </span>
+                                        </td>
+                                        <td className="px-6 py-4" style={{ whiteSpace: 'nowrap' }}>
+                                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'nowrap' }}>
+                                                {!r.primary && (
+                                                    <ActionBtn
+                                                        label="Make Primary"
+                                                        hoverColor={colors.primary}
+                                                        onClick={() => onMakePrimary(r.id)}
+                                                    />
+                                                )}
+                                                {r.active ? (
+                                                    <ActionBtn
+                                                        label="Deactivate"
+                                                        baseColor="#d97706"
+                                                        hoverColor="#d97706"
+                                                        onClick={() => onToggleActive(r.id, true)}
+                                                    />
+                                                ) : (
+                                                    <ActionBtn
+                                                        label="Activate"
+                                                        baseColor={colors.primary}
+                                                        hoverColor={colors.primary}
+                                                        onClick={() => onToggleActive(r.id, false)}
+                                                    />
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
     );
 }
 
+function ActionBtn({
+                       label,
+                       onClick,
+                       hoverColor,
+                       baseColor,
+                   }: {
+    label: string;
+    onClick: () => void;
+    hoverColor: string;
+    baseColor?: string;
+}) {
+    const base = baseColor ?? '#374151';
 
+    return (
+        <button
+            onClick={onClick}
+            style={{
+                fontFamily:      'var(--font-body)',
+                fontWeight:      600,
+                fontSize:        '0.75rem',
+                color:           base,
+                backgroundColor: '#ffffff',
+                border:          `1.5px solid ${base}`,
+                borderRadius:    '6px',
+                padding:         '4px 10px',
+                cursor:          'pointer',
+                whiteSpace:      'nowrap',
+                transition:      'background-color 0.17s ease, color 0.17s ease, transform 0.14s ease, box-shadow 0.17s ease',
+            }}
+            onMouseEnter={e => {
+                const el = e.currentTarget;
+                el.style.backgroundColor = hoverColor;
+                el.style.borderColor     = hoverColor;
+                el.style.color           = '#ffffff';
+                el.style.transform       = 'translateY(-1px)';
+                el.style.boxShadow       = `0 3px 10px ${hoverColor}44`;
+            }}
+            onMouseLeave={e => {
+                const el = e.currentTarget;
+                el.style.backgroundColor = '#ffffff';
+                el.style.borderColor     = base;
+                el.style.color           = base;
+                el.style.transform       = 'translateY(0)';
+                el.style.boxShadow       = 'none';
+            }}
+            onMouseDown={e => { (e.currentTarget as HTMLElement).style.transform = 'scale(0.95)'; }}
+            onMouseUp={e   => { (e.currentTarget as HTMLElement).style.transform = 'translateY(-1px)'; }}
+        >
+            {label}
+        </button>
+    );
+}
